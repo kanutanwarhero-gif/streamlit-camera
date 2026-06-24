@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobile Video Recorder with Compass</title>
+    <style>
+        body { margin: 0; background: #0e1117; color: white; font-family: Arial, sans-serif; text-align: center; padding: 10px; }
+        h2 { font-size: 24px; margin-bottom: 5px; }
+        p { color: #a3a8b4; font-size: 14px; margin-bottom: 20px; }
+        .container { position: relative; width: 100%; max-width: 450px; margin: auto; background: #000; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+        video { width: 100%; height: auto; display: block; background: #1c1e24; min-height: 300px; }
+        .compass-box { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); 
+                       background: rgba(0,0,0,0.8); padding: 8px 18px; border-radius: 20px; 
+                       font-size: 22px; color: #00ff00; font-weight: bold; border: 2px solid #00ff00; z-index: 10; }
+        .btn-group { display: flex; justify-content: center; gap: 15px; margin-top: 20px; }
+        button { padding: 14px 28px; font-size: 16px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        #start { background: #ff4757; color: white; }
+        #stop { background: #2ed573; color: white; }
+        button:disabled { background: #4a4d55; color: #8a8d93; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <h2>📹 Mobile Video Recorder with Compass</h2>
+    <p>Direct camera recording with real-time degrees.</p>
+    
+    <div class="container">
+        <div id="compass-box" class="compass-box">0° N</div>
+        <video id="vid" autoplay playsinline muted></video>
+    </div>
+    
+    <div class="btn-group">
+        <button id="start">Start Recording</button>
+        <button id="stop" disabled>Stop & Download</button>
+    </div>
+
+    <script>
+        const video = document.getElementById('vid');
+        const compassBox = document.getElementById('compass-box');
+        const startBtn = document.getElementById('start');
+        const stopBtn = document.getElementById('stop');
+        let mediaRecorder, recordedChunks = [];
+
+        // Direct Native Camera Activation
+        async function activateCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: "environment" } },
+                    audio: true
+                });
+                video.srcObject = stream;
+                
+                mediaRecorder = new MediaRecorder(stream);
+                mediaRecorder.ondataavailable = e => e.data.size > 0 && recordedChunks.push(e.data);
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                    recordedChunks = [];
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = Compass_Video_${Date.now()}.webm;
+                    a.click();
+                };
+                return true;
+            } catch (err) {
+                alert("Camera Permission Required! Click the lock icon in address bar to allow.");
+                return false;
+            }
+        }
+
+        // Native Sensor Activation
+        function initSensor() {
+            if (window.DeviceOrientationEvent) {
+                if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    DeviceOrientationEvent.requestPermission()
+                    .then(state => {
+                        if(state === 'granted') window.addEventListener('deviceorientationabsolute', handleMotion, true);
+                    }).catch(console.error);
+                } else {
+                    window.addEventListener('deviceorientationabsolute', handleMotion, true);
+                    window.addEventListener('deviceorientation', handleMotion, true);
+                }
+            }
+        }
+
+        function handleMotion(e) {
+            let heading = e.webkitCompassHeading || (360 - e.alpha);
+            let degree = Math.round(heading) || 0;
+            const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+            const idx = Math.round((degree / 45)) % 8;
+            compassBox.innerText = ${degree}° ${dirs[idx]};
+        }
+
+        startBtn.onclick = async () => {
+            initSensor();
+            const success = await activateCamera();
+            if (success) {
+                mediaRecorder.start();
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+                startBtn.innerText = "Recording...";
+            }
+        };
+
+        stopBtn.onclick = () => {
+            if(mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+            startBtn.innerText = "Start Recording";
+        };
+    </script>
+</body>
+</html>
